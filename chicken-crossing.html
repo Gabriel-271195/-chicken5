@@ -197,7 +197,7 @@
         const START_ZONE_TOP  = 680;    // 起點草地
 
         const CHICKEN_SIZE = 34;
-        const SAFE_ZONE_BOTTOM = START_ZONE_TOP + CANVAS_H * 0.08; // 起點可活動範圍上限
+        // (SAFE_ZONE_BOTTOM 已不再使用，保留註解以避免混淆)
 
         // ====== 遊戲狀態 ======
         let gameRunning = false;
@@ -217,6 +217,7 @@
             invincible: false,
             invincibleTimer: 0,
             riding: null,   // 目前站在哪個載具（鱷魚）上
+            drownTimer: 0,  // 淹死冷卻，避免連續扣生命
         };
 
         // 汽車車道（在馬路區）
@@ -722,10 +723,12 @@
 
         function drown() {
             if (chicken.invincible) return;
+            if (chicken.drownTimer > 0) return;
             lives--;
             livesEl.textContent = lives;
             chicken.invincible = true;
             chicken.invincibleTimer = 2;
+            chicken.drownTimer = 1.5;
             chicken.riding = null;
             createParticles(chicken.x + chicken.width / 2, chicken.y + chicken.height / 2, '#2a5298', 15);
 
@@ -741,24 +744,6 @@
             chicken.y = START_ZONE_TOP + CANVAS_H * 0.05;
         }
 
-        function reachGoal() {
-            score += 120 * level;
-            scoreEl.textContent = score;
-            createParticles(chicken.x + chicken.width / 2, chicken.y + chicken.height / 2, '#f1c40f', 20);
-
-            level++;
-            levelEl.textContent = level;
-
-            resetChickenPos();
-            initCars();
-            initCrocs();
-
-            if (level % 5 === 1 && level > 1) {
-                lives++;
-                livesEl.textContent = lives;
-            }
-        }
-
         function update() {
             // 鍵盤移動
             if (keys['ArrowUp'] || keys['KeyW']) moveChicken('up');
@@ -770,6 +755,10 @@
             if (chicken.invincible) {
                 chicken.invincibleTimer -= 1 / 60;
                 if (chicken.invincibleTimer <= 0) chicken.invincible = false;
+            }
+            // 淹死冷卻
+            if (chicken.drownTimer > 0) {
+                chicken.drownTimer -= 1 / 60;
             }
 
             // 更新汽車
@@ -789,6 +778,7 @@
             // 小雞跟隨鱷魚
             if (chicken.riding) {
                 chicken.x += chicken.riding.speed * chicken.riding.dir;
+                chicken.x = Math.max(0, Math.min(CANVAS_W - chicken.width, chicken.x));
             }
 
             // 馬路碰撞（汽車）
@@ -816,12 +806,29 @@
                 chicken.riding = null; // 離開河道
             }
 
-            // 終點判定
+            // 終點判定（只觸發一次）
             if (chicken.y <= GOAL_ZONE_TOP + chicken.height / 2) {
                 reachGoal();
             }
 
             updateParticles();
+        }
+
+        function reachGoal() {
+            if (!gameRunning) return;
+            score += 120 * level;
+            scoreEl.textContent = score;
+            createParticles(chicken.x + chicken.width / 2, chicken.y + chicken.height / 2, '#f1c40f', 20);
+
+            gameRunning = false;
+            cancelAnimationFrame(animationId);
+            finalScoreEl.textContent = score;
+            gameOverEl.querySelector('h2').textContent = '恭喜通關！';
+            gameOverEl.className = 'game-over win';
+            overlayEl.style.display = 'block';
+            gameOverEl.style.display = 'block';
+            startBtn.style.display = 'none';
+            restartBtn.style.display = 'inline-block';
         }
 
         function draw() {
