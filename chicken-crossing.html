@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>小雞過馬路</title>
+    <title>小雞過馬路 - 河道版</title>
     <style>
         * {
             margin: 0;
@@ -11,7 +11,7 @@
             box-sizing: border-box;
         }
         body {
-            font-family: 'Arial', sans-serif;
+            font-family: 'Microsoft JhengHei', 'Arial', sans-serif;
             background: linear-gradient(135deg, #87CEEB 0%, #E0F6FF 100%);
             min-height: 100vh;
             display: flex;
@@ -33,26 +33,27 @@
             color: #2c3e50;
         }
         .game-info span {
-            background: rgba(255,255,255,0.8);
-            padding: 5px 15px;
+            background: rgba(255,255,255,0.85);
+            padding: 6px 18px;
             border-radius: 20px;
             box-shadow: 0 2px 5px rgba(0,0,0,0.1);
         }
         #gameCanvas {
-            border: 4px solid #2c3e50;
-            border-radius: 8px;
-            box-shadow: 0 10px 30px rgba(0,0,0,0.2);
+            border: 5px solid #2c3e50;
+            border-radius: 10px;
+            box-shadow: 0 12px 40px rgba(0,0,0,0.25);
             background: #2d5a27;
+            display: block;
         }
         .controls {
             margin-top: 15px;
             display: flex;
-            gap: 10px;
+            gap: 12px;
             flex-wrap: wrap;
             justify-content: center;
         }
         button {
-            padding: 12px 24px;
+            padding: 12px 26px;
             font-size: 16px;
             font-weight: bold;
             border: none;
@@ -71,6 +72,7 @@
         #restartBtn {
             background: #e74c3c;
             color: white;
+            display: none;
         }
         #restartBtn:hover {
             background: #c0392b;
@@ -81,7 +83,11 @@
             color: #34495e;
             font-size: 14px;
             text-align: center;
-            max-width: 600px;
+            max-width: 650px;
+            line-height: 1.6;
+        }
+        .instructions b {
+            color: #e67e22;
         }
         .game-over {
             position: fixed;
@@ -89,24 +95,25 @@
             left: 50%;
             transform: translate(-50%, -50%);
             background: white;
-            padding: 40px;
-            border-radius: 15px;
-            box-shadow: 0 10px 40px rgba(0,0,0,0.3);
+            padding: 40px 30px;
+            border-radius: 18px;
+            box-shadow: 0 15px 50px rgba(0,0,0,0.35);
             text-align: center;
             z-index: 100;
             display: none;
+            min-width: 280px;
         }
         .game-over h2 {
             color: #e74c3c;
             margin-bottom: 15px;
-            font-size: 32px;
+            font-size: 30px;
         }
         .game-over.win h2 {
             color: #27ae60;
         }
         .game-over p {
             font-size: 20px;
-            margin-bottom: 20px;
+            margin-bottom: 22px;
             color: #2c3e50;
         }
         .overlay {
@@ -119,6 +126,23 @@
             z-index: 99;
             display: none;
         }
+        kbd {
+            background: #fff;
+            padding: 2px 8px;
+            border-radius: 4px;
+            border: 1px solid #ddd;
+            font-family: inherit;
+        }
+        .tutorial-badge {
+            display: inline-block;
+            margin-top: 8px;
+            padding: 6px 14px;
+            background: #f1c40f;
+            color: #2c3e50;
+            border-radius: 20px;
+            font-size: 13px;
+            font-weight: bold;
+        }
     </style>
 </head>
 <body>
@@ -128,13 +152,15 @@
         <span>生命: <span id="lives">3</span></span>
         <span>關卡: <span id="level">1</span></span>
     </div>
-    <canvas id="gameCanvas" width="600" height="700"></canvas>
+    <canvas id="gameCanvas" width="600" height="800"></canvas>
     <div class="controls">
         <button id="startBtn">開始遊戲</button>
-        <button id="restartBtn" style="display:none;">重新開始</button>
+        <button id="restartBtn">重新開始</button>
     </div>
     <div class="instructions">
-        使用 <kbd style="background:#fff;padding:2px 8px;border-radius:4px;border:1px solid #ddd;">↑ ↓ ← →</kbd> 或 <kbd style="background:#fff;padding:2px 8px;border-radius:4px;border:1px solid #ddd;">W A S D</kbd> 移動小雞，避開汽車到達終點！
+        <b>目標：</b> 先過馬路（躲避汽車），再過河（站在鱷魚背上），到達頂端終點！<br>
+        操作：<kbd>↑ ↓ ← →</kbd> 或 <kbd>W A S D</kbd> 移動小雞，或在畫面上滑動。
+        <div class="tutorial-badge">🐊 躲開汽車 → 🌊 踩上鱷魚 → 🏁 到達終點</div>
     </div>
     <div class="overlay" id="overlay"></div>
     <div class="game-over" id="gameOver">
@@ -156,61 +182,75 @@
         const finalScoreEl = document.getElementById('finalScore');
         const playAgainBtn = document.getElementById('playAgainBtn');
 
-        // 遊戲設定
-        const LANE_HEIGHT = 60;
-        const ROAD_START = 150;
-        const ROAD_END = 550;
-        const SAFE_ZONE_TOP = 30;
-        const SAFE_ZONE_BOTTOM = 610;
-        const CHICKEN_SIZE = 35;
+        // ====== 遊戲地圖設定 ======
+        const CANVAS_W = 600;
+        const CANVAS_H = 800;
 
-        // 遊戲狀態
+        // 區域劃分（從上到下）
+        const GOAL_ZONE_TOP   = 0;      // 終點區
+        const RIVER_TOP       = 60;     // 河道開始（鱷魚區）
+        const RIVER_BOTTOM    = 340;    // 河道結束
+        const GRASS_MID_TOP   = 340;    // 中間草地
+        const GRASS_MID_BOT   = 400;
+        const ROAD_TOP        = 400;    // 馬路開始（汽車區）
+        const ROAD_BOTTOM     = 680;    // 馬路結束
+        const START_ZONE_TOP  = 680;    // 起點草地
+
+        const CHICKEN_SIZE = 34;
+        const SAFE_ZONE_BOTTOM = START_ZONE_TOP + CANVAS_H * 0.08; // 起點可活動範圍上限
+
+        // ====== 遊戲狀態 ======
         let gameRunning = false;
         let animationId = null;
         let score = 0;
         let lives = 3;
         let level = 1;
-        let chickens = [];
-        let cars = [];
-        let particles = [];
         let keys = {};
 
-        // 雞的位置
+        // 小雞狀態
         let chicken = {
-            x: 300,
-            y: SAFE_ZONE_BOTTOM - CHICKEN_SIZE/2,
+            x: CANVAS_W / 2 - CHICKEN_SIZE / 2,
+            y: START_ZONE_TOP + CANVAS_H * 0.05,
             width: CHICKEN_SIZE,
             height: CHICKEN_SIZE,
             speed: 5,
             invincible: false,
-            invincibleTimer: 0
+            invincibleTimer: 0,
+            riding: null,   // 目前站在哪個載具（鱷魚）上
         };
 
-        // 車道配置
-        const lanes = [
-            { y: ROAD_START + 10, direction: 1, type: 'car', speed: 2, color: '#e74c3c', gap: 200 },
-            { y: ROAD_START + 80, direction: -1, type: 'truck', speed: 1.5, color: '#8e44ad', gap: 300 },
-            { y: ROAD_START + 150, direction: 1, type: 'car', speed: 2.5, color: '#3498db', gap: 180 },
-            { y: ROAD_START + 220, direction: -1, type: 'bus', speed: 1.8, color: '#f39c12', gap: 250 },
-            { y: ROAD_START + 290, direction: 1, type: 'car', speed: 3, color: '#e67e22', gap: 160 },
-            { y: ROAD_START + 360, direction: -1, type: 'truck', speed: 2, color: '#c0392b', gap: 280 },
+        // 汽車車道（在馬路區）
+        const roadLanes = [
+            { y: ROAD_TOP + 20,  dir: 1,  type: 'car',    speed: 2.2,  color: '#e74c3c', gap: 210 },
+            { y: ROAD_TOP + 90,  dir: -1, type: 'truck',  speed: 1.6,  color: '#8e44ad', gap: 310 },
+            { y: ROAD_TOP + 160, dir: 1,  type: 'car',    speed: 2.8,  color: '#3498db', gap: 190 },
+            { y: ROAD_TOP + 230, dir: -1, type: 'bus',    speed: 2.0,  color: '#f39c12', gap: 260 },
+            { y: ROAD_TOP + 300, dir: 1,  type: 'car',    speed: 3.2,  color: '#e67e22', gap: 170 },
         ];
 
-        // 按鍵監聽
+        // 鱷魚河道（在河道區）
+        const riverLanes = [
+            { y: RIVER_TOP + 40,  dir: 1,  speed: 1.2, gap: 220 },
+            { y: RIVER_TOP + 110, dir: -1, speed: 1.0, gap: 300 },
+            { y: RIVER_TOP + 180, dir: 1,  speed: 1.4, gap: 200 },
+            { y: RIVER_TOP + 250, dir: -1, speed: 1.1, gap: 240 },
+        ];
+
+        let cars = [];
+        let crocs = [];
+        let particles = [];
+
+        // ====== 輸入監聽 ======
         window.addEventListener('keydown', (e) => {
             keys[e.key] = true;
             keys[e.code] = true;
-            // 防止方向鍵捲動頁面
-            if(['ArrowUp','ArrowDown','ArrowLeft','ArrowRight','Space'].includes(e.key)) {
-                e.preventDefault();
-            }
+            if(['ArrowUp','ArrowDown','ArrowLeft','ArrowRight','Space'].includes(e.key)) e.preventDefault();
         });
         window.addEventListener('keyup', (e) => {
             keys[e.key] = false;
             keys[e.code] = false;
         });
 
-        // 觸控支援
         let touchStart = { x: 0, y: 0 };
         canvas.addEventListener('touchstart', (e) => {
             touchStart.x = e.touches[0].clientX;
@@ -218,68 +258,80 @@
             e.preventDefault();
         }, { passive: false });
         canvas.addEventListener('touchend', (e) => {
+            if (!gameRunning) return;
             const dx = e.changedTouches[0].clientX - touchStart.x;
             const dy = e.changedTouches[0].clientY - touchStart.y;
             if (Math.abs(dx) > Math.abs(dy)) {
-                if (dx > 30) moveChicken('right');
-                else if (dx < -30) moveChicken('left');
+                if (dx > 40) moveChicken('right');
+                else if (dx < -40) moveChicken('left');
             } else {
-                if (dy > 30) moveChicken('down');
-                else if (dy < -30) moveChicken('up');
+                if (dy > 40) moveChicken('down');
+                else if (dy < -40) moveChicken('up');
             }
             e.preventDefault();
         }, { passive: false });
 
         function moveChicken(dir) {
             if (!gameRunning) return;
+            const s = chicken.speed;
             switch(dir) {
-                case 'up': chicken.y = Math.max(SAFE_ZONE_TOP, chicken.y - chicken.speed); break;
-                case 'down': chicken.y = Math.min(SAFE_ZONE_BOTTOM - chicken.height, chicken.y + chicken.speed); break;
-                case 'left': chicken.x = Math.max(0, chicken.x - chicken.speed); break;
-                case 'right': chicken.x = Math.min(canvas.width - chicken.width, chicken.x + chicken.speed); break;
+                case 'up':    chicken.y = Math.max(GOAL_ZONE_TOP, chicken.y - s); break;
+                case 'down':  chicken.y = Math.min(CANVAS_H - chicken.height, chicken.y + s); break;
+                case 'left':  chicken.x = Math.max(0, chicken.x - s); break;
+                case 'right': chicken.x = Math.min(CANVAS_W - chicken.width, chicken.x + s); break;
             }
         }
 
-        // 初始化汽車
+        // ====== 初始化障礙物 ======
         function initCars() {
             cars = [];
-            lanes.forEach((lane, i) => {
-                const carCount = Math.ceil(canvas.width / lane.gap) + 1;
-                for (let j = 0; j < carCount; j++) {
-                    let x, width, height;
-                    if (lane.type === 'car') { width = 50; height = 35; }
-                    else if (lane.type === 'truck') { width = 70; height = 40; }
-                    else { width = 80; height = 40; }
-                    
-                    if (lane.direction === 1) {
-                        x = -width - j * lane.gap;
-                    } else {
-                        x = canvas.width + j * lane.gap;
-                    }
+            roadLanes.forEach((lane, i) => {
+                const count = Math.ceil(CANVAS_W / lane.gap) + 1;
+                const w = lane.type === 'truck' ? 70 : (lane.type === 'bus' ? 80 : 50);
+                const h = lane.type === 'truck' ? 40 : (lane.type === 'bus' ? 40 : 35);
+                for (let j = 0; j < count; j++) {
+                    const x = lane.dir === 1 ? -w - j * lane.gap : CANVAS_W + j * lane.gap;
                     cars.push({
-                        x, y: lane.y,
-                        width, height,
-                        speed: lane.speed * (0.8 + level * 0.15),
-                        direction: lane.direction,
-                        type: lane.type,
-                        color: lane.color,
+                        x, y: lane.y, w, h,
+                        speed: lane.speed * (0.75 + level * 0.14),
+                        dir: lane.dir, type: lane.type, color: lane.color,
                         laneIndex: i
                     });
                 }
             });
         }
 
-        // 粒子系統
-        function createParticles(x, y, color, count = 10) {
+        function initCrocs() {
+            crocs = [];
+            riverLanes.forEach((lane, i) => {
+                const count = Math.ceil(CANVAS_W / lane.gap) + 1;
+                const w = 70, h = 32;
+                for (let j = 0; j < count; j++) {
+                    const x = lane.dir === 1 ? -w - j * lane.gap : CANVAS_W + j * lane.gap;
+                    crocs.push({
+                        x, y: lane.y, w, h,
+                        speed: lane.speed * (0.7 + level * 0.12),
+                        dir: lane.dir,
+                        laneIndex: i,
+                        // 鱷魚可站立區域（背部，比實際寬度略窄）
+                        standW: w * 0.65,
+                        standOffsetX: w * 0.175
+                    });
+                }
+            });
+        }
+
+        // ====== 粒子系統 ======
+        function createParticles(x, y, color, count = 12) {
             for (let i = 0; i < count; i++) {
                 particles.push({
                     x, y,
-                    vx: (Math.random() - 0.5) * 8,
-                    vy: (Math.random() - 0.5) * 8,
+                    vx: (Math.random() - 0.5) * 9,
+                    vy: (Math.random() - 0.5) * 9,
                     radius: Math.random() * 4 + 2,
                     color,
                     life: 1,
-                    decay: Math.random() * 0.02 + 0.01
+                    decay: Math.random() * 0.02 + 0.015
                 });
             }
         }
@@ -288,7 +340,7 @@
             particles = particles.filter(p => {
                 p.x += p.vx;
                 p.y += p.vy;
-                p.vy += 0.1; // 重力
+                p.vy += 0.12;
                 p.life -= p.decay;
                 return p.life > 0;
             });
@@ -305,390 +357,80 @@
             ctx.globalAlpha = 1;
         }
 
-        // 繪製小雞
+        // ====== 繪製小雞 ======
         function drawChicken() {
             if (chicken.invincible && Math.floor(Date.now() / 100) % 2 === 0) return;
-            
+
             const cx = chicken.x + chicken.width / 2;
             const cy = chicken.y + chicken.height / 2;
-            
+
             // 陰影
-            ctx.fillStyle = 'rgba(0,0,0,0.2)';
+            ctx.fillStyle = 'rgba(0,0,0,0.18)';
             ctx.beginPath();
-            ctx.ellipse(cx, chicken.y + chicken.height + 2, 15, 5, 0, 0, Math.PI * 2);
+            ctx.ellipse(cx, chicken.y + chicken.height + 3, 14, 5, 0, 0, Math.PI * 2);
             ctx.fill();
-            
+
             // 身體
-            const gradient = ctx.createRadialGradient(cx - 3, cy - 5, 0, cx, cy, 20);
-            gradient.addColorStop(0, '#fff8dc');
-            gradient.addColorStop(1, '#f0e68c');
-            ctx.fillStyle = gradient;
+            const grad = ctx.createRadialGradient(cx - 3, cy - 4, 0, cx, cy, 18);
+            grad.addColorStop(0, '#fff8dc');
+            grad.addColorStop(1, '#f0e68c');
+            ctx.fillStyle = grad;
             ctx.beginPath();
-            ctx.ellipse(cx, cy + 3, 16, 14, 0, 0, Math.PI * 2);
+            ctx.ellipse(cx, cy + 3, 15, 13, 0, 0, Math.PI * 2);
             ctx.fill();
-            
+
             // 頭部
             ctx.fillStyle = '#fff8dc';
             ctx.beginPath();
-            ctx.arc(cx + 12, cy - 8, 10, 0, Math.PI * 2);
+            ctx.arc(cx + 11, cy - 7, 10, 0, Math.PI * 2);
             ctx.fill();
-            
+
             // 眼睛
             ctx.fillStyle = '#2c3e50';
             ctx.beginPath();
-            ctx.arc(cx + 16, cy - 10, 2.5, 0, Math.PI * 2);
-            ctx.arc(cx + 20, cy - 10, 2.5, 0, Math.PI * 2);
+            ctx.arc(cx + 15, cy - 9, 2.5, 0, Math.PI * 2);
+            ctx.arc(cx + 19, cy - 9, 2.5, 0, Math.PI * 2);
             ctx.fill();
-            
+
             // 眼珠
             ctx.fillStyle = 'white';
             ctx.beginPath();
-            ctx.arc(cx + 16.5, cy - 10.5, 1, 0, Math.PI * 2);
-            ctx.arc(cx + 20.5, cy - 10.5, 1, 0, Math.PI * 2);
+            ctx.arc(cx + 15.5, cy - 9.5, 1, 0, Math.PI * 2);
+            ctx.arc(cx + 19.5, cy - 9.5, 1, 0, Math.PI * 2);
             ctx.fill();
-            
+
             // 嘴巴
             ctx.fillStyle = '#e67e22';
             ctx.beginPath();
-            ctx.moveTo(cx + 22, cy - 6);
-            ctx.lineTo(cx + 28, cy - 4);
-            ctx.lineTo(cx + 22, cy - 2);
+            ctx.moveTo(cx + 21, cy - 5);
+            ctx.lineTo(cx + 27, cy - 3);
+            ctx.lineTo(cx + 21, cy - 1);
             ctx.fill();
-            
+
             // 翅膀
             ctx.fillStyle = '#f0e68c';
             ctx.beginPath();
-            ctx.ellipse(cx - 2, cy + 2, 8, 10, -0.3, 0, Math.PI * 2);
+            ctx.ellipse(cx - 2, cy + 2, 7, 9, -0.3, 0, Math.PI * 2);
             ctx.fill();
-            
+
             // 腳
             ctx.strokeStyle = '#e67e22';
             ctx.lineWidth = 2;
             ctx.lineCap = 'round';
             ctx.beginPath();
-            ctx.moveTo(cx - 5, cy + 14);
-            ctx.lineTo(cx - 10, cy + 20);
-            ctx.moveTo(cx - 2, cy + 14);
-            ctx.lineTo(cx - 7, cy + 20);
-            ctx.moveTo(cx + 5, cy + 14);
-            ctx.lineTo(cx, cy + 20);
-            ctx.moveTo(cx + 8, cy + 14);
-            ctx.lineTo(cx + 3, cy + 20);
+            ctx.moveTo(cx - 5, cy + 13); ctx.lineTo(cx - 10, cy + 19);
+            ctx.moveTo(cx - 2, cy + 13); ctx.lineTo(cx - 7, cy + 19);
+            ctx.moveTo(cx + 5, cy + 13); ctx.lineTo(cx, cy + 19);
+            ctx.moveTo(cx + 8, cy + 13); ctx.lineTo(cx + 3, cy + 19);
             ctx.stroke();
-            
-            // 無敵特效
+
+            // 無敵光環
             if (chicken.invincible) {
                 ctx.strokeStyle = '#f1c40f';
                 ctx.lineWidth = 3;
                 ctx.beginPath();
-                ctx.arc(cx, cy, 25 + Math.sin(Date.now() / 50) * 3, 0, Math.PI * 2);
+                ctx.arc(cx, cy, 24 + Math.sin(Date.now() / 60) * 3, 0, Math.PI * 2);
                 ctx.stroke();
-            }
-        }
-
-        // 繪製汽車
-        function drawCar(car) {
-            const { x, y, width, height, color, type, direction } = car;
-            const isRight = direction === 1;
-            
-            ctx.save();
-            if (!isRight) {
-                ctx.translate(x + width, y);
-                ctx.scale(-1, 1);
-            } else {
-                ctx.translate(x, y);
-            }
-            
-            // 車身陰影
-            ctx.fillStyle = 'rgba(0,0,0,0.3)';
-            ctx.fillRect(2, height + 2, width - 4, 4);
-            
-            // 車身主體
-            const carGradient = ctx.createLinearGradient(0, 0, 0, height);
-            carGradient.addColorStop(0, lightenColor(color, 30));
-            carGradient.addColorStop(1, color);
-            ctx.fillStyle = carGradient;
-            
-            if (type === 'truck') {
-                // 貨車
-                ctx.fillRect(0, 0, width, height);
-                // 貨箱
-                ctx.fillStyle = darkenColor(color, 20);
-                ctx.fillRect(5, 2, width - 20, height - 4);
-                // 車窗
-                ctx.fillStyle = '#87CEEB';
-                ctx.fillRect(width - 15, 4, 10, height - 8);
-            } else if (type === 'bus') {
-                // 公車
-                ctx.fillRect(0, 0, width, height);
-                // 窗戶
-                ctx.fillStyle = '#87CEEB';
-                for (let i = 5; i < width - 10; i += 12) {
-                    ctx.fillRect(i, 4, 8, height - 8);
-                }
-                // 車門
-                ctx.fillStyle = darkenColor(color, 10);
-                ctx.fillRect(width - 20, height/2, 15, height/2 - 4);
-            } else {
-                // 轎車
-                ctx.beginPath();
-                ctx.roundRect(0, 0, width, height, 5);
-                ctx.fill();
-                // 車窗
-                ctx.fillStyle = '#87CEEB';
-                ctx.beginPath();
-                ctx.roundRect(4, 4, width - 8, height/2 - 2, 3);
-                ctx.fill();
-                ctx.beginPath();
-                ctx.roundRect(4, height/2 + 2, width - 8, height/2 - 6, 3);
-                ctx.fill();
-            }
-            
-            // 車燈
-            ctx.fillStyle = isRight ? '#f1c40f' : '#ecf0f1';
-            const lightY = height * 0.2;
-            const lightH = height * 0.6;
-            if (isRight) {
-                ctx.fillRect(width - 2, lightY, 4, lightH);
-            } else {
-                ctx.fillRect(-2, lightY, 4, lightH);
-            }
-            
-            // 尾燈
-            ctx.fillStyle = isRight ? '#ecf0f1' : '#e74c3c';
-            if (isRight) {
-                ctx.fillRect(0, lightY, 3, lightH);
-            } else {
-                ctx.fillRect(width - 3, lightY, 3, lightH);
-            }
-            
-            ctx.restore();
-        }
-
-        function lightenColor(color, percent) {
-            const num = parseInt(color.replace('#', ''), 16);
-            const amt = Math.round(2.55 * percent);
-            const R = Math.min(255, (num >> 16) + amt);
-            const G = Math.min(255, ((num >> 8) & 0x00FF) + amt);
-            const B = Math.min(255, (num & 0x0000FF) + amt);
-            return '#' + (0x1000000 + R * 0x10000 + G * 0x100 + B).toString(16).slice(1);
-        }
-
-        function darkenColor(color, percent) {
-            const num = parseInt(color.replace('#', ''), 16);
-            const amt = Math.round(2.55 * percent);
-            const R = Math.max(0, (num >> 16) - amt);
-            const G = Math.max(0, ((num >> 8) & 0x00FF) - amt);
-            const B = Math.max(0, (num & 0x0000FF) - amt);
-            return '#' + (0x1000000 + R * 0x10000 + G * 0x100 + B).toString(16).slice(1);
-        }
-
-        // 繪製背景
-        function drawBackground() {
-            // 天空
-            const skyGradient = ctx.createLinearGradient(0, 0, 0, SAFE_ZONE_TOP);
-            skyGradient.addColorStop(0, '#87CEEB');
-            skyGradient.addColorStop(1, '#E0F6FF');
-            ctx.fillStyle = skyGradient;
-            ctx.fillRect(0, 0, canvas.width, SAFE_ZONE_TOP);
-            
-            // 終點區域
-            ctx.fillStyle = '#2d5a27';
-            ctx.fillRect(0, 0, canvas.width, SAFE_ZONE_TOP);
-            
-            // 終點線裝飾
-            ctx.fillStyle = '#f1c40f';
-            for (let i = 0; i < canvas.width; i += 40) {
-                ctx.fillRect(i, 10, 20, 10);
-            }
-            
-            // "終點" 文字
-            ctx.fillStyle = 'white';
-            ctx.font = 'bold 24px Arial';
-            ctx.textAlign = 'center';
-            ctx.fillText('🏁 終點 🏁', canvas.width / 2, 45);
-            
-            // 馬路
-            ctx.fillStyle = '#34495e';
-            ctx.fillRect(0, ROAD_START, canvas.width, ROAD_END - ROAD_START);
-            
-            // 馬路中心線
-            ctx.strokeStyle = '#f1c40f';
-            ctx.lineWidth = 3;
-            ctx.setLineDash([30, 20]);
-            for (let i = 1; i < lanes.length; i++) {
-                const y = ROAD_START + i * 70 - 5;
-                ctx.beginPath();
-                ctx.moveTo(0, y);
-                ctx.lineTo(canvas.width, y);
-                ctx.stroke();
-            }
-            ctx.setLineDash([]);
-            
-            // 邊線
-            ctx.strokeStyle = 'white';
-            ctx.lineWidth = 4;
-            ctx.beginPath();
-            ctx.moveTo(0, ROAD_START);
-            ctx.lineTo(canvas.width, ROAD_START);
-            ctx.moveTo(0, ROAD_END);
-            ctx.lineTo(canvas.width, ROAD_END);
-            ctx.stroke();
-            
-            // 起點區域
-            ctx.fillStyle = '#2d5a27';
-            ctx.fillRect(0, SAFE_ZONE_BOTTOM, canvas.width, canvas.height - SAFE_ZONE_BOTTOM);
-            
-            // 起點文字
-            ctx.fillStyle = 'rgba(255,255,255,0.7)';
-            ctx.font = '16px Arial';
-            ctx.fillText('🏠 起點', canvas.width / 2, SAFE_ZONE_BOTTOM + 25);
-            
-            // 草地裝飾
-            drawGrass(0, ROAD_START - 5);
-            drawGrass(0, ROAD_END);
-            drawGrass(0, SAFE_ZONE_BOTTOM - 5);
-        }
-
-        function drawGrass(x, y) {
-            ctx.fillStyle = '#27ae60';
-            ctx.fillRect(x, y, canvas.width, 10);
-            ctx.fillStyle = '#2ecc71';
-            for (let i = 0; i < canvas.width; i += 20) {
-                ctx.beginPath();
-                ctx.moveTo(i + 10, y);
-                ctx.lineTo(i, y + 10);
-                ctx.lineTo(i + 20, y + 10);
-                ctx.fill();
-            }
-        }
-
-        // 碰撞檢測
-        function checkCollision() {
-            if (chicken.invincible) return false;
-            
-            for (const car of cars) {
-                const cx = chicken.x + chicken.width / 2;
-                const cy = chicken.y + chicken.height / 2;
-                const cw = chicken.width * 0.7;
-                const ch = chicken.height * 0.7;
-                
-                if (cx < car.x + car.width &&
-                    cx + cw > car.x &&
-                    cy < car.y + car.height &&
-                    cy + ch > car.y) {
-                    return true;
-                }
-            }
-            return false;
-        }
-
-        // 更新遊戲邏輯
-        function update() {
-            // 移動小雞
-            if (keys['ArrowUp'] || keys['KeyW']) moveChicken('up');
-            if (keys['ArrowDown'] || keys['KeyS']) moveChicken('down');
-            if (keys['ArrowLeft'] || keys['KeyA']) moveChicken('left');
-            if (keys['ArrowRight'] || keys['KeyD']) moveChicken('right');
-            
-            // 更新無敵時間
-            if (chicken.invincible) {
-                chicken.invincibleTimer -= 1/60;
-                if (chicken.invincibleTimer <= 0) {
-                    chicken.invincible = false;
-                }
-            }
-            
-            // 移動汽車
-            cars.forEach(car => {
-                car.x += car.speed * car.direction;
-                
-                // 循環汽車
-                if (car.direction === 1 && car.x > canvas.width + car.width) {
-                    car.x = -car.width - Math.random() * 100;
-                } else if (car.direction === -1 && car.x < -car.width * 2) {
-                    car.x = canvas.width + Math.random() * 100;
-                }
-            });
-            
-            // 檢查碰撞
-            if (checkCollision()) {
-                hitByCar();
-            }
-            
-            // 檢查是否到達終點
-            if (chicken.y <= SAFE_ZONE_TOP + chicken.height / 2) {
-                reachGoal();
-            }
-            
-            updateParticles();
-        }
-
-        function hitByCar() {
-            lives--;
-            livesEl.textContent = lives;
-            chicken.invincible = true;
-            chicken.invincibleTimer = 2;
-            createParticles(chicken.x + chicken.width/2, chicken.y + chicken.height/2, '#e74c3c', 15);
-            
-            if (lives <= 0) {
-                gameOver(false);
-            } else {
-                // 重置位置
-                chicken.x = 300;
-                chicken.y = SAFE_ZONE_BOTTOM - CHICKEN_SIZE/2;
-            }
-        }
-
-        function reachGoal() {
-            score += 100 * level;
-            scoreEl.textContent = score;
-            createParticles(chicken.x + chicken.width/2, chicken.y + chicken.height/2, '#f1c40f', 20);
-            
-            level++;
-            levelEl.textContent = level;
-            
-            // 重置位置
-            chicken.x = 300;
-            chicken.y = SAFE_ZONE_BOTTOM - CHICKEN_SIZE/2;
-            
-            // 重新生成汽車（速度增加）
-            initCars();
-            
-            // 每 5 關獲得額外生命
-            if (level % 5 === 1 && level > 1) {
-                lives++;
-                livesEl.textContent = lives;
-            }
-        }
-
-        function gameOver(won) {
-            gameRunning = false;
-            cancelAnimationFrame(animationId);
-            finalScoreEl.textContent = score;
-            gameOverEl.querySelector('h2').textContent = won ? '恭喜通關！' : '遊戲結束';
-            gameOverEl.className = 'game-over ' + (won ? 'win' : '');
-            overlayEl.style.display = 'block';
-            gameOverEl.style.display = 'block';
-            startBtn.style.display = 'none';
-            restartBtn.style.display = 'inline-block';
-        }
-
-        // 繪製遊戲
-        function draw() {
-            ctx.clearRect(0, 0, canvas.width, canvas.height);
-            drawBackground();
-            drawParticles();
-            
-            // 繪製汽車
-            cars.forEach(drawCar);
-            
-            // 繪製小雞
-            drawChicken();
-            
-            // 生命顯示（小雞圖示）
-            for (let i = 0; i < lives; i++) {
-                drawMiniChicken(15 + i * 30, 15);
             }
         }
 
@@ -714,7 +456,391 @@
             ctx.fill();
         }
 
-        // 遊戲循環
+        // ====== 繪製汽車 ======
+        function drawCar(c) {
+            const { x, y, w, h, color, type, dir } = c;
+            const facingRight = dir === 1;
+            ctx.save();
+            if (!facingRight) {
+                ctx.translate(x + w, y);
+                ctx.scale(-1, 1);
+            } else {
+                ctx.translate(x, y);
+            }
+
+            // 陰影
+            ctx.fillStyle = 'rgba(0,0,0,0.3)';
+            ctx.fillRect(3, h + 2, w - 6, 4);
+
+            // 車身
+            const g = ctx.createLinearGradient(0, 0, 0, h);
+            g.addColorStop(0, lightenColor(color, 30));
+            g.addColorStop(1, color);
+            ctx.fillStyle = g;
+
+            if (type === 'truck') {
+                ctx.fillRect(0, 0, w, h);
+                ctx.fillStyle = darkenColor(color, 20);
+                ctx.fillRect(5, 2, w - 22, h - 5);
+                ctx.fillStyle = '#87CEEB';
+                ctx.fillRect(w - 16, 4, 11, h - 9);
+            } else if (type === 'bus') {
+                ctx.fillRect(0, 0, w, h);
+                ctx.fillStyle = '#87CEEB';
+                for (let i = 6; i < w - 10; i += 13) {
+                    ctx.fillRect(i, 4, 9, h - 9);
+                }
+                ctx.fillStyle = darkenColor(color, 10);
+                ctx.fillRect(w - 22, h / 2, 16, h / 2 - 5);
+            } else {
+                ctx.beginPath();
+                ctx.roundRect(0, 0, w, h, 5);
+                ctx.fill();
+                ctx.fillStyle = '#87CEEB';
+                ctx.beginPath();
+                ctx.roundRect(5, 5, w - 10, h / 2 - 2, 3);
+                ctx.fill();
+                ctx.beginPath();
+                ctx.roundRect(5, h / 2 + 2, w - 10, h / 2 - 7, 3);
+                ctx.fill();
+            }
+
+            // 車燈 / 尾燈
+            ctx.fillStyle = facingRight ? '#f1c40f' : '#ecf0f1';
+            const ly = h * 0.2, lh = h * 0.6;
+            if (facingRight) ctx.fillRect(w - 2, ly, 4, lh);
+            else ctx.fillRect(-2, ly, 4, lh);
+
+            ctx.fillStyle = facingRight ? '#ecf0f1' : '#e74c3c';
+            if (facingRight) ctx.fillRect(0, ly, 3, lh);
+            else ctx.fillRect(w - 3, ly, 3, lh);
+
+            ctx.restore();
+        }
+
+        // ====== 繪製鱷魚 ======
+        function drawCroc(c) {
+            const { x, y, w, h, dir } = c;
+            const facingRight = dir === 1;
+            ctx.save();
+            if (!facingRight) {
+                ctx.translate(x + w, y);
+                ctx.scale(-1, 1);
+            } else {
+                ctx.translate(x, y);
+            }
+
+            // 陰影
+            ctx.fillStyle = 'rgba(0,0,0,0.25)';
+            ctx.beginPath();
+            ctx.ellipse(w / 2, y + h + 4, w * 0.5, 4, 0, 0, Math.PI * 2);
+            ctx.fill();
+
+            // 身體（綠色橢圓）
+            const bodyGrad = ctx.createLinearGradient(0, 0, 0, h);
+            bodyGrad.addColorStop(0, '#7fd16c');
+            bodyGrad.addColorStop(1, '#2e7d32');
+            ctx.fillStyle = bodyGrad;
+            ctx.beginPath();
+            ctx.ellipse(w / 2, h / 2 + 2, w * 0.45, h * 0.55, 0, 0, Math.PI * 2);
+            ctx.fill();
+
+            // 背部鱗片
+            ctx.fillStyle = '#1b5e20';
+            for (let i = 0; i < 5; i++) {
+                const sx = w * 0.15 + i * (w * 0.14);
+                ctx.beginPath();
+                ctx.arc(sx, h / 2 - 2, 4, 0, Math.PI * 2);
+                ctx.fill();
+            }
+
+            // 頭部
+            ctx.beginPath();
+            ctx.ellipse(facingRight ? w - 6 : 6, h / 2 + 1, w * 0.22, h * 0.45, 0, 0, Math.PI * 2);
+            ctx.fill();
+
+            // 嘴巴
+            ctx.fillStyle = '#1b5e20';
+            ctx.beginPath();
+            const mouthX = facingRight ? w - 2 : 2;
+            ctx.moveTo(mouthX, h / 2 - 5);
+            ctx.lineTo(mouthX + (facingRight ? 14 : -14), h / 2 - 2);
+            ctx.lineTo(mouthX, h / 2 + 1);
+            ctx.fill();
+
+            // 眼睛
+            ctx.fillStyle = '#ffeb3b';
+            const eyeX = facingRight ? w - 10 : 10;
+            ctx.beginPath();
+            ctx.arc(eyeX, h / 2 - 6, 2.5, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.fillStyle = '#000';
+            ctx.beginPath();
+            ctx.arc(eyeX + (facingRight ? 0.5 : -0.5), h / 2 - 6, 1, 0, Math.PI * 2);
+            ctx.fill();
+
+            // 四隻腳（微微伸出）
+            ctx.strokeStyle = '#2e7d32';
+            ctx.lineWidth = 3;
+            ctx.lineCap = 'round';
+            const footY = h / 2 + 6;
+            [w * 0.22, w * 0.42, w * 0.58, w * 0.78].forEach(fx => {
+                ctx.beginPath();
+                ctx.moveTo(fx, footY);
+                ctx.lineTo(fx, footY + 5);
+                ctx.stroke();
+            });
+
+            // 尾巴
+            ctx.beginPath();
+            ctx.moveTo(facingRight ? 4 : w - 4, h / 2 + 3);
+            ctx.lineTo(facingRight ? -8 : w + 8, h / 2 + 10);
+            ctx.lineTo(facingRight ? 2 : w - 2, h / 2 + 14);
+            ctx.fill();
+
+            ctx.restore();
+        }
+
+        // ====== 背景繪製 ======
+        function drawBackground() {
+            // 天空（終點區上方）
+            const skyGrad = ctx.createLinearGradient(0, 0, 0, RIVER_TOP);
+            skyGrad.addColorStop(0, '#87CEEB');
+            skyGrad.addColorStop(1, '#E0F6FF');
+            ctx.fillStyle = skyGrad;
+            ctx.fillRect(0, 0, CANVAS_W, RIVER_TOP);
+
+            // 終點區裝飾
+            ctx.fillStyle = '#2d5a27';
+            ctx.fillRect(0, 0, CANVAS_W, RIVER_TOP);
+            ctx.fillStyle = '#f1c40f';
+            for (let i = 0; i < CANVAS_W; i += 40) ctx.fillRect(i, 14, 22, 10);
+            ctx.fillStyle = 'white';
+            ctx.font = 'bold 26px Arial';
+            ctx.textAlign = 'center';
+            ctx.fillText('🏁 終點 🏁', CANVAS_W / 2, 48);
+
+            // 河道
+            const riverGrad = ctx.createLinearGradient(0, RIVER_TOP, 0, RIVER_BOTTOM);
+            riverGrad.addColorStop(0, '#1e3c72');
+            riverGrad.addColorStop(1, '#2a5298');
+            ctx.fillStyle = riverGrad;
+            ctx.fillRect(0, RIVER_TOP, CANVAS_W, RIVER_BOTTOM - RIVER_TOP);
+
+            // 河水波紋
+            ctx.strokeStyle = 'rgba(255,255,255,0.12)';
+            ctx.lineWidth = 2;
+            for (let wy = RIVER_TOP + 10; wy < RIVER_BOTTOM; wy += 28) {
+                ctx.beginPath();
+                for (let wx = 0; wx <= CANVAS_W; wx += 40) {
+                    const offset = Math.sin(Date.now() / 400 + wx * 0.02) * 6;
+                    if (wx === 0) ctx.moveTo(wx, wy + offset);
+                    else ctx.lineTo(wx, wy + offset);
+                }
+                ctx.stroke();
+            }
+
+            // 中間草地
+            ctx.fillStyle = '#2d5a27';
+            ctx.fillRect(0, GRASS_MID_TOP, CANVAS_W, GRASS_MID_BOT - GRASS_MID_TOP);
+            ctx.fillStyle = '#f1c40f';
+            for (let i = 0; i < CANVAS_W; i += 30) {
+                ctx.fillRect(i, GRASS_MID_TOP + 12, 14, 6);
+            }
+            ctx.fillStyle = 'rgba(255,255,255,0.8)';
+            ctx.font = '14px Arial';
+            ctx.fillText('🌿 中間安全島', CANVAS_W / 2, GRASS_MID_TOP + 24);
+
+            // 馬路
+            ctx.fillStyle = '#34495e';
+            ctx.fillRect(0, ROAD_TOP, CANVAS_W, ROAD_BOTTOM - ROAD_TOP);
+            ctx.strokeStyle = '#f1c40f';
+            ctx.lineWidth = 3;
+            ctx.setLineDash([28, 18]);
+            for (let i = 1; i < roadLanes.length; i++) {
+                const laneY = ROAD_TOP + (roadLanes[i].y - ROAD_TOP) - 10;
+                ctx.beginPath();
+                ctx.moveTo(0, laneY);
+                ctx.lineTo(CANVAS_W, laneY);
+                ctx.stroke();
+            }
+            ctx.setLineDash([]);
+
+            // 道路邊線
+            ctx.strokeStyle = 'white';
+            ctx.lineWidth = 4;
+            ctx.beginPath();
+            ctx.moveTo(0, ROAD_TOP); ctx.lineTo(CANVAS_W, ROAD_TOP);
+            ctx.moveTo(0, ROAD_BOTTOM); ctx.lineTo(CANVAS_W, ROAD_BOTTOM);
+            ctx.stroke();
+
+            // 起點草地
+            ctx.fillStyle = '#2d5a27';
+            ctx.fillRect(0, START_ZONE_TOP, CANVAS_W, CANVAS_H - START_ZONE_TOP);
+            ctx.fillStyle = 'rgba(255,255,255,0.75)';
+            ctx.font = '16px Arial';
+            ctx.fillText('🏠 起點', CANVAS_W / 2, START_ZONE_TOP + 28);
+
+            // 草地裝飾線
+            drawGrassLine(RIVER_TOP - 6);
+            drawGrassLine(ROAD_TOP - 6);
+        }
+
+        function drawGrassLine(y) {
+            ctx.fillStyle = '#2ecc71';
+            ctx.fillRect(0, y, CANVAS_W, 8);
+            ctx.fillStyle = '#27ae60';
+            for (let i = 0; i < CANVAS_W; i += 22) {
+                ctx.beginPath();
+                ctx.moveTo(i + 11, y);
+                ctx.lineTo(i, y + 8);
+                ctx.lineTo(i + 22, y + 8);
+                ctx.fill();
+            }
+        }
+
+        // ====== 碰撞與邏輯 ======
+        function rectOverlap(ax, ay, aw, ah, bx, by, bw, bh) {
+            return ax < bx + bw && ax + aw > bx && ay < by + bh && ay + ah > by;
+        }
+
+        function hitByCar() {
+            if (chicken.invincible) return;
+            lives--;
+            livesEl.textContent = lives;
+            chicken.invincible = true;
+            chicken.invincibleTimer = 2;
+            chicken.riding = null;
+            createParticles(chicken.x + chicken.width / 2, chicken.y + chicken.height / 2, '#e74c3c', 15);
+
+            if (lives <= 0) {
+                gameOver(false);
+            } else {
+                resetChickenPos();
+            }
+        }
+
+        function drown() {
+            if (chicken.invincible) return;
+            lives--;
+            livesEl.textContent = lives;
+            chicken.invincible = true;
+            chicken.invincibleTimer = 2;
+            chicken.riding = null;
+            createParticles(chicken.x + chicken.width / 2, chicken.y + chicken.height / 2, '#2a5298', 15);
+
+            if (lives <= 0) {
+                gameOver(false);
+            } else {
+                resetChickenPos();
+            }
+        }
+
+        function resetChickenPos() {
+            chicken.x = CANVAS_W / 2 - chicken.width / 2;
+            chicken.y = START_ZONE_TOP + CANVAS_H * 0.05;
+        }
+
+        function reachGoal() {
+            score += 120 * level;
+            scoreEl.textContent = score;
+            createParticles(chicken.x + chicken.width / 2, chicken.y + chicken.height / 2, '#f1c40f', 20);
+
+            level++;
+            levelEl.textContent = level;
+
+            resetChickenPos();
+            initCars();
+            initCrocs();
+
+            if (level % 5 === 1 && level > 1) {
+                lives++;
+                livesEl.textContent = lives;
+            }
+        }
+
+        function update() {
+            // 鍵盤移動
+            if (keys['ArrowUp'] || keys['KeyW']) moveChicken('up');
+            if (keys['ArrowDown'] || keys['KeyS']) moveChicken('down');
+            if (keys['ArrowLeft'] || keys['KeyA']) moveChicken('left');
+            if (keys['ArrowRight'] || keys['KeyD']) moveChicken('right');
+
+            // 無敵時間
+            if (chicken.invincible) {
+                chicken.invincibleTimer -= 1 / 60;
+                if (chicken.invincibleTimer <= 0) chicken.invincible = false;
+            }
+
+            // 更新汽車
+            cars.forEach(c => {
+                c.x += c.speed * c.dir;
+                if (c.dir === 1 && c.x > CANVAS_W + c.w) c.x = -c.w - Math.random() * 120;
+                else if (c.dir === -1 && c.x < -c.w * 1.5) c.x = CANVAS_W + Math.random() * 120;
+            });
+
+            // 更新鱷魚
+            crocs.forEach(c => {
+                c.x += c.speed * c.dir;
+                if (c.dir === 1 && c.x > CANVAS_W + c.w) c.x = -c.w - Math.random() * 140;
+                else if (c.dir === -1 && c.x < -c.w * 1.5) c.x = CANVAS_W + Math.random() * 140;
+            });
+
+            // 小雞跟隨鱷魚
+            if (chicken.riding) {
+                chicken.x += chicken.riding.speed * chicken.riding.dir;
+            }
+
+            // 馬路碰撞（汽車）
+            if (chicken.y >= ROAD_TOP && chicken.y <= ROAD_BOTTOM - chicken.height) {
+                const hit = cars.some(c =>
+                    rectOverlap(chicken.x + 6, chicken.y + 6, chicken.width - 12, chicken.height - 12,
+                                c.x, c.y, c.w, c.h)
+                );
+                if (hit) hitByCar();
+            }
+
+            // 河道區：必須站在鱷魚上，否則淹死
+            if (chicken.y >= RIVER_TOP && chicken.y <= RIVER_BOTTOM - chicken.height) {
+                const onCroc = crocs.find(c =>
+                    rectOverlap(chicken.x + 4, chicken.y + chicken.height - 6, chicken.width - 8, 6,
+                                c.x + c.standOffsetX, c.y, c.standW, c.h)
+                );
+                if (onCroc) {
+                    chicken.riding = onCroc;
+                } else {
+                    chicken.riding = null;
+                    drown();
+                }
+            } else if (chicken.y < RIVER_TOP) {
+                chicken.riding = null; // 離開河道
+            }
+
+            // 終點判定
+            if (chicken.y <= GOAL_ZONE_TOP + chicken.height / 2) {
+                reachGoal();
+            }
+
+            updateParticles();
+        }
+
+        function draw() {
+            ctx.clearRect(0, 0, CANVAS_W, CANVAS_H);
+            drawBackground();
+
+            // 汽車
+            cars.forEach(drawCar);
+            // 鱷魚
+            crocs.forEach(drawCroc);
+            // 小雞
+            drawChicken();
+            // 粒子
+            drawParticles();
+
+            // 左上角生命圖示
+            for (let i = 0; i < lives; i++) drawMiniChicken(16 + i * 30, 18);
+        }
+
         function gameLoop() {
             if (!gameRunning) return;
             update();
@@ -722,42 +848,62 @@
             animationId = requestAnimationFrame(gameLoop);
         }
 
-        // 開始遊戲
         function startGame() {
-            score = 0;
-            lives = 3;
-            level = 1;
+            score = 0; lives = 3; level = 1;
             scoreEl.textContent = score;
             livesEl.textContent = lives;
             levelEl.textContent = level;
-            
-            chicken.x = 300;
-            chicken.y = SAFE_ZONE_BOTTOM - CHICKEN_SIZE/2;
-            chicken.invincible = false;
-            
+            resetChickenPos();
             initCars();
+            initCrocs();
             particles = [];
-            
+
             gameRunning = true;
             startBtn.style.display = 'none';
             restartBtn.style.display = 'none';
             overlayEl.style.display = 'none';
             gameOverEl.style.display = 'none';
-            
             gameLoop();
         }
 
-        // 事件監聽
+        function gameOver(won) {
+            gameRunning = false;
+            cancelAnimationFrame(animationId);
+            finalScoreEl.textContent = score;
+            gameOverEl.querySelector('h2').textContent = won ? '恭喜通關！' : '遊戲結束';
+            gameOverEl.className = 'game-over ' + (won ? 'win' : '');
+            overlayEl.style.display = 'block';
+            gameOverEl.style.display = 'block';
+            startBtn.style.display = 'none';
+            restartBtn.style.display = 'inline-block';
+        }
+
         startBtn.addEventListener('click', startGame);
         restartBtn.addEventListener('click', startGame);
         playAgainBtn.addEventListener('click', startGame);
 
-        // 初始繪製
+        // 色彩工具
+        function lightenColor(color, pct) {
+            const n = parseInt(color.replace('#', ''), 16);
+            const amt = Math.round(2.55 * pct);
+            const R = Math.min(255, (n >> 16) + amt);
+            const G = Math.min(255, ((n >> 8) & 0xff) + amt);
+            const B = Math.min(255, (n & 0xff) + amt);
+            return '#' + (0x1000000 + R * 0x10000 + G * 0x100 + B).toString(16).slice(1);
+        }
+        function darkenColor(color, pct) {
+            const n = parseInt(color.replace('#', ''), 16);
+            const amt = Math.round(2.55 * pct);
+            const R = Math.max(0, (n >> 16) - amt);
+            const G = Math.max(0, ((n >> 8) & 0xff) - amt);
+            const B = Math.max(0, (n & 0xff) - amt);
+            return '#' + (0x1000000 + R * 0x10000 + G * 0x100 + B).toString(16).slice(1);
+        }
+
+        // 初始靜態畫面
         drawBackground();
         drawChicken();
-        for (let i = 0; i < lives; i++) {
-            drawMiniChicken(15 + i * 30, 15);
-        }
+        for (let i = 0; i < lives; i++) drawMiniChicken(16 + i * 30, 18);
     </script>
 </body>
 </html>
